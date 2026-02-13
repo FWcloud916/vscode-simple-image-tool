@@ -1,0 +1,79 @@
+{
+    "name": "simple-image-tool",
+    "displayName": "Simple Image Tool",
+    "description": "Image editing tools: format conversion, resize, and color-based image matting",
+    "version": "0.1.0",
+    "publisher": "funway",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/FWcloud916/vscode-simple-image-tool"
+    },
+    "homepage": "https://github.com/FWcloud916/vscode-simple-image-tool#readme",
+    "bugs": {
+        "url": "https://github.com/FWcloud916/vscode-simple-image-tool/issues"
+    },
+    "icon": "icon.png",
+    "engines": {
+        "vscode": "^1.85.0"
+    },
+    "categories": ["Other"],
+    "keywords": ["image", "convert", "resize", "matting", "png", "webp", "jpg", "svg"],
+    "activationEvents": [],
+    "main": "./out/extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "simple-image-tool.convertImage",
+                "title": "Simple Image Tool: Convert Image Format"
+            },
+            {
+                "command": "simple-image-tool.imageMatting",
+                "title": "Simple Image Tool: Image Matting"
+            },
+            {
+                "command": "simple-image-tool.resizeImage",
+                "title": "Simple Image Tool: Resize Image"
+            }
+        ],
+        "menus": {
+            "explorer/context": [
+                {
+                    "command": "simple-image-tool.convertImage",
+                    "when": "resourceExtname =~ /\\.(jpg|jpeg|png|webp|svg|bmp|tiff|gif)$/i",
+                    "group": "simple-image-tool@1"
+                },
+                {
+                    "command": "simple-image-tool.imageMatting",
+                    "when": "resourceExtname =~ /\\.(jpg|jpeg|png|webp|bmp|tiff|gif)$/i",
+                    "group": "simple-image-tool@2"
+                },
+                {
+                    "command": "simple-image-tool.resizeImage",
+                    "when": "resourceExtname =~ /\\.(jpg|jpeg|png|webp|bmp|tiff|gif)$/i",
+                    "group": "simple-image-tool@3"
+                }
+            ]
+        },
+        "configuration": {
+            "title": "Simple Image Tool",
+            "properties": {
+                "simple-image-tool.uvPath": {
+                    "type": "string",
+                    "default": "uv",
+                    "description": "Path to the uv executable (https://docs.astral.sh/uv/)"
+                }
+            }
+        }
+    },
+    "scripts": {
+        "vscode:prepublish": "npm run compile",
+        "compile": "tsc -p ./",
+        "watch": "tsc -watch -p ./"
+    },
+    "devDependencies": {
+        "@types/vscode": "^1.85.0",
+        "@types/node": "^20.0.0",
+        "typescript": "^5.3.0"
+    }
+}

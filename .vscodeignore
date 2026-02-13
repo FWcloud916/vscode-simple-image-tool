@@ -1,0 +1,12 @@
+.vscode/**
+.vscode-test/**
+src/**
+!out/**
+node_modules/**
+python/.venv/**
+python/__pycache__/**
+.gitignore
+.git/**
+tsconfig.json
+package-lock.json
+*.vsix
