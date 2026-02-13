@@ -3,3 +3,7 @@ out/
 python/.venv/
 python/__pycache__/
 *.vsix
+
+# macOS
+.DS_Store
+._*
