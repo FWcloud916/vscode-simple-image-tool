@@ -191,7 +191,9 @@ export class MattingPanel {
 body{overflow:hidden;background:var(--vscode-editor-background);color:var(--vscode-foreground);font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}
 .container{display:flex;height:100vh}
 .canvas-area{flex:1;display:flex;align-items:center;justify-content:center;overflow:auto;padding:16px;background:var(--vscode-editor-background)}
-canvas{cursor:crosshair;display:block;border:1px solid var(--vscode-panel-border);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.canvas-wrap{position:relative;display:inline-block}
+canvas#canvas{cursor:crosshair;display:block;border:1px solid var(--vscode-panel-border);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+canvas#overlay{position:absolute;left:0;top:0;pointer-events:none;border:1px solid transparent}
 .sidebar{width:300px;min-width:300px;padding:16px;overflow-y:auto;background:var(--vscode-sideBar-background);border-left:1px solid var(--vscode-sideBar-border,var(--vscode-panel-border));display:flex;flex-direction:column;gap:14px}
 .section{background:var(--vscode-editor-background);padding:12px;border-radius:6px;border:1px solid var(--vscode-panel-border)}
 .section h3{font-size:13px;font-weight:600;margin-bottom:8px}
@@ -205,6 +207,10 @@ canvas{cursor:crosshair;display:block;border:1px solid var(--vscode-panel-border
 .hex-label{flex:1;font-size:11px;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .remove-btn{background:none;border:none;color:var(--vscode-foreground);opacity:.5;cursor:pointer;font-size:16px;line-height:1;padding:0 2px}
 .remove-btn:hover{opacity:1;color:var(--vscode-errorForeground)}
+.tool-bar{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.tool-btn{min-width:44px;height:32px;padding:0 8px;border:1px solid var(--vscode-panel-border);border-radius:4px;background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);cursor:pointer;font-size:11px;font-family:var(--vscode-font-family);display:flex;align-items:center;justify-content:center}
+.tool-btn:hover{background:var(--vscode-button-secondaryHoverBackground)}
+.tool-btn.active{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border-color:var(--vscode-button-background)}
 .param{margin-bottom:10px}
 .param:last-child{margin-bottom:0}
 .param-header{display:flex;justify-content:space-between;margin-bottom:3px}
@@ -228,7 +234,10 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
 <body>
 <div class="container">
   <div class="canvas-area">
-    <canvas id="canvas"></canvas>
+    <div class="canvas-wrap">
+      <canvas id="canvas"></canvas>
+      <canvas id="overlay"></canvas>
+    </div>
   </div>
   <div class="sidebar">
     <div class="section">
@@ -260,6 +269,22 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         <label for="checkerboard">Show transparency grid</label>
       </div>
     </div>
+    <div class="section">
+      <h3>&#9986; Deselect Tools</h3>
+      <p class="hint">Protect areas from being removed</p>
+      <div class="tool-bar">
+        <button class="tool-btn active" data-tool="picker" title="Color Picker">Pick</button>
+        <button class="tool-btn" data-tool="brush" title="Protection Brush">Brush</button>
+        <button class="tool-btn" data-tool="circle" title="Protection Ellipse">Circle</button>
+        <button class="tool-btn" data-tool="rect" title="Protection Rectangle">Rect</button>
+        <button class="tool-btn" data-tool="eraser" title="Erase Protection">Eraser</button>
+      </div>
+      <div id="brushSizeRow" class="param hidden">
+        <div class="param-header"><label>Brush Size</label><span id="brushSizeVal">20</span></div>
+        <input type="range" id="brushSize" min="2" max="100" value="20">
+      </div>
+      <button id="clearMaskBtn" class="btn secondary btn-sm" style="margin-top:4px">Clear Protected Areas</button>
+    </div>
     <div id="status" class="status-bar"></div>
     <div class="button-group">
       <button id="applyBtn" class="btn primary" disabled>Apply Matting</button>
@@ -273,6 +298,8 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     var vscode=acquireVsCodeApi();
     var canvas=document.getElementById('canvas');
     var ctx=canvas.getContext('2d',{willReadFrequently:true});
+    var overlayEl=document.getElementById('overlay');
+    var oCtx=overlayEl.getContext('2d');
     var colorListEl=document.getElementById('colorList');
     var clearColorsBtn=document.getElementById('clearColorsBtn');
     var toleranceSlider=document.getElementById('tolerance');
@@ -285,6 +312,10 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     var saveBtn=document.getElementById('saveBtn');
     var resetBtn=document.getElementById('resetBtn');
     var statusEl=document.getElementById('status');
+    var brushSizeSlider=document.getElementById('brushSize');
+    var brushSizeVal=document.getElementById('brushSizeVal');
+    var clearMaskBtn=document.getElementById('clearMaskBtn');
+    var toolBtns=document.querySelectorAll('.tool-btn');
 
     var originalImg=null;
     var processedImg=null;
@@ -293,6 +324,16 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
 
     var offCanvas=document.createElement('canvas');
     var offCtx=offCanvas.getContext('2d',{willReadFrequently:true});
+
+    /* ── Protection mask layer ── */
+    var maskCanvas=document.createElement('canvas');
+    var maskCtx=maskCanvas.getContext('2d',{willReadFrequently:true});
+
+    /* ── Tool state ── */
+    var activeTool='picker'; /* picker|brush|circle|rect|eraser */
+    var isDrawing=false;
+    var dragStart=null;
+    var lastBrushPt=null;
 
     vscode.postMessage({command:'ready'});
 
@@ -305,22 +346,28 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
                 originalImg=img;
                 processedImg=null;
                 showProcessed=false;
-                offCanvas.width=img.width;
-                offCanvas.height=img.height;
+                offCanvas.width=img.width;offCanvas.height=img.height;
                 offCtx.drawImage(img,0,0);
+                maskCanvas.width=img.width;maskCanvas.height=img.height;
+                maskCtx.clearRect(0,0,img.width,img.height);
                 fitAndDraw();
                 saveBtn.disabled=true;
-                setStatus('Image loaded ('+img.width+'\\u00d7'+img.height+'). Click to pick colors.');
+                setStatus('Image loaded ('+img.width+'\\u00d7'+img.height+'). Pick colors or use tools.');
             };
             img.src=msg.dataUrl;
         }else if(msg.command==='result'){
             var img2=new Image();
             img2.onload=function(){
-                processedImg=img2;
-                showProcessed=true;
-                fitAndDraw();
-                saveBtn.disabled=false;
-                applyBtn.disabled=false;
+                var url=compositeWithMask(img2);
+                var img3=new Image();
+                img3.onload=function(){
+                    processedImg=img3;
+                    showProcessed=true;
+                    fitAndDraw();
+                    saveBtn.disabled=false;
+                    applyBtn.disabled=false;
+                };
+                img3.src=url;
             };
             img2.src=msg.dataUrl;
         }else if(msg.command==='status'){
@@ -329,30 +376,161 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         }
     });
 
-    /* ── Canvas click → pick color ── */
-    canvas.addEventListener('click',function(e){
-        if(!originalImg)return;
-        var rect=canvas.getBoundingClientRect();
-        var scaleX=canvas.width/rect.width;
-        var scaleY=canvas.height/rect.height;
-        var x=Math.floor((e.clientX-rect.left)*scaleX);
-        var y=Math.floor((e.clientY-rect.top)*scaleY);
-        if(x<0||x>=canvas.width||y<0||y>=canvas.height)return;
-
-        var px=offCtx.getImageData(x,y,1,1).data;
-        var r=px[0],g=px[1],b=px[2];
-        var hex='#'+toHex(r)+toHex(g)+toHex(b);
-
-        for(var i=0;i<pickedColors.length;i++){
-            if(pickedColors[i].hex===hex)return;
+    /* ── Mask compositing: restore original pixels where mask is white ── */
+    function compositeWithMask(mattedImg){
+        var c=document.createElement('canvas');
+        c.width=originalImg.width;c.height=originalImg.height;
+        var cc=c.getContext('2d',{willReadFrequently:true});
+        cc.drawImage(mattedImg,0,0);
+        var cd=cc.getImageData(0,0,c.width,c.height);
+        var od=offCtx.getImageData(0,0,offCanvas.width,offCanvas.height);
+        var md=maskCtx.getImageData(0,0,maskCanvas.width,maskCanvas.height);
+        var d=cd.data,o=od.data,m=md.data;
+        for(var i=0;i<d.length;i+=4){
+            if(m[i+3]>128){d[i]=o[i];d[i+1]=o[i+1];d[i+2]=o[i+2];d[i+3]=o[i+3];}
         }
-        pickedColors.push({r:r,g:g,b:b,hex:hex,enabled:true});
-        renderColorList();
-        updateApplyBtn();
-        clearColorsBtn.classList.remove('hidden');
+        cc.putImageData(cd,0,0);
+        return c.toDataURL('image/png');
+    }
+
+    /* ── Tool selection ── */
+    toolBtns.forEach(function(btn){
+        btn.addEventListener('click',function(){
+            activeTool=this.getAttribute('data-tool');
+            toolBtns.forEach(function(b){b.classList.remove('active');});
+            this.classList.add('active');
+            document.getElementById('brushSizeRow').classList.toggle('hidden',
+                activeTool!=='brush'&&activeTool!=='eraser');
+            canvas.style.cursor=(activeTool==='brush'||activeTool==='eraser')?'none':'crosshair';
+            syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
+        });
+    });
+
+    brushSizeSlider.addEventListener('input',function(){
+        brushSizeVal.textContent=brushSizeSlider.value;
+    });
+    clearMaskBtn.addEventListener('click',function(){
+        maskCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height);
         schedulePreview();
     });
 
+    /* ── Coordinate helper ── */
+    function getCanvasCoords(e){
+        var rect=canvas.getBoundingClientRect();
+        return {
+            x:Math.floor((e.clientX-rect.left)*canvas.width/rect.width),
+            y:Math.floor((e.clientY-rect.top)*canvas.height/rect.height)
+        };
+    }
+    function syncOverlay(){
+        overlayEl.width=canvas.width;overlayEl.height=canvas.height;
+        overlayEl.style.width=canvas.style.width;
+        overlayEl.style.height=canvas.style.height;
+    }
+
+    /* ── Mouse handlers ── */
+    canvas.addEventListener('mousedown',function(e){
+        if(!originalImg)return;
+        var p=getCanvasCoords(e);
+        if(p.x<0||p.x>=canvas.width||p.y<0||p.y>=canvas.height)return;
+        if(activeTool==='picker'){pickColor(p.x,p.y);return;}
+        isDrawing=true;
+        if(activeTool==='brush'||activeTool==='eraser'){
+            lastBrushPt=p;paintBrushAt(p.x,p.y);
+        }else{dragStart=p;}
+    });
+
+    canvas.addEventListener('mousemove',function(e){
+        var p=getCanvasCoords(e);
+        /* cursor indicator for brush/eraser */
+        if(activeTool==='brush'||activeTool==='eraser'){
+            syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
+            var r=parseInt(brushSizeSlider.value)/2;
+            oCtx.strokeStyle=activeTool==='brush'?'rgba(0,120,255,0.8)':'rgba(255,80,80,0.8)';
+            oCtx.lineWidth=1.5;
+            oCtx.beginPath();oCtx.arc(p.x,p.y,r,0,Math.PI*2);oCtx.stroke();
+        }
+        if(!isDrawing)return;
+        if(activeTool==='brush'||activeTool==='eraser'){
+            var dx=p.x-lastBrushPt.x,dy=p.y-lastBrushPt.y;
+            var dist=Math.sqrt(dx*dx+dy*dy);
+            var step=Math.max(1,parseInt(brushSizeSlider.value)/4);
+            if(dist>=step){
+                var steps=Math.ceil(dist/step);
+                for(var i=1;i<=steps;i++){
+                    var t=i/steps;
+                    paintBrushAt(Math.round(lastBrushPt.x+dx*t),Math.round(lastBrushPt.y+dy*t));
+                }
+            }
+            lastBrushPt=p;
+        }else if((activeTool==='circle'||activeTool==='rect')&&dragStart){
+            syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
+            drawShapePreview(dragStart,p);
+        }
+    });
+
+    canvas.addEventListener('mouseup',function(e){
+        if(!isDrawing)return;
+        isDrawing=false;
+        var p=getCanvasCoords(e);
+        if(activeTool==='circle'&&dragStart)drawMaskEllipse(dragStart,p);
+        else if(activeTool==='rect'&&dragStart)drawMaskRect(dragStart,p);
+        dragStart=null;lastBrushPt=null;
+        syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
+        schedulePreview();
+    });
+
+    canvas.addEventListener('mouseleave',function(){
+        if(activeTool==='brush'||activeTool==='eraser'){
+            syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
+        }
+        if(isDrawing){isDrawing=false;dragStart=null;lastBrushPt=null;schedulePreview();}
+    });
+
+    /* ── Mask drawing ── */
+    function paintBrushAt(x,y){
+        var r=parseInt(brushSizeSlider.value)/2;
+        maskCtx.globalCompositeOperation=activeTool==='eraser'?'destination-out':'source-over';
+        maskCtx.fillStyle='white';
+        maskCtx.beginPath();maskCtx.arc(x,y,r,0,Math.PI*2);maskCtx.fill();
+        maskCtx.globalCompositeOperation='source-over';
+        fitAndDraw();
+    }
+    function drawMaskEllipse(s,e){
+        var cx=(s.x+e.x)/2,cy=(s.y+e.y)/2;
+        var rx=Math.abs(e.x-s.x)/2,ry=Math.abs(e.y-s.y)/2;
+        maskCtx.fillStyle='white';
+        maskCtx.beginPath();maskCtx.ellipse(cx,cy,Math.max(rx,1),Math.max(ry,1),0,0,Math.PI*2);
+        maskCtx.fill();
+    }
+    function drawMaskRect(s,e){
+        maskCtx.fillStyle='white';
+        maskCtx.fillRect(Math.min(s.x,e.x),Math.min(s.y,e.y),Math.abs(e.x-s.x),Math.abs(e.y-s.y));
+    }
+    function drawShapePreview(s,e){
+        oCtx.strokeStyle='rgba(0,120,255,0.9)';oCtx.lineWidth=2;oCtx.setLineDash([6,4]);
+        if(activeTool==='circle'){
+            var cx=(s.x+e.x)/2,cy=(s.y+e.y)/2;
+            oCtx.beginPath();
+            oCtx.ellipse(cx,cy,Math.max(Math.abs(e.x-s.x)/2,1),Math.max(Math.abs(e.y-s.y)/2,1),0,0,Math.PI*2);
+            oCtx.stroke();
+        }else{
+            oCtx.strokeRect(Math.min(s.x,e.x),Math.min(s.y,e.y),Math.abs(e.x-s.x),Math.abs(e.y-s.y));
+        }
+        oCtx.setLineDash([]);
+    }
+
+    /* ── Color picking ── */
+    function pickColor(x,y){
+        var px=offCtx.getImageData(x,y,1,1).data;
+        var r=px[0],g=px[1],b=px[2];
+        var hex='#'+toHex(r)+toHex(g)+toHex(b);
+        for(var i=0;i<pickedColors.length;i++){if(pickedColors[i].hex===hex)return;}
+        pickedColors.push({r:r,g:g,b:b,hex:hex,enabled:true});
+        renderColorList();updateApplyBtn();
+        clearColorsBtn.classList.remove('hidden');
+        schedulePreview();
+    }
     function toHex(n){var s=n.toString(16);return s.length<2?'0'+s:s;}
 
     /* ── Color list rendering ── */
@@ -371,58 +549,41 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
             item.className='color-item'+(c.enabled?'':' disabled');
 
             var cb=document.createElement('input');
-            cb.type='checkbox';
-            cb.className='color-cb';
-            cb.checked=c.enabled;
+            cb.type='checkbox';cb.className='color-cb';cb.checked=c.enabled;
             cb.setAttribute('data-index',String(i));
             cb.addEventListener('change',function(ev){
                 ev.stopPropagation();
-                var idx=parseInt(this.getAttribute('data-index'));
-                pickedColors[idx].enabled=this.checked;
-                renderColorList();
-                updateApplyBtn();
-                schedulePreview();
+                pickedColors[parseInt(this.getAttribute('data-index'))].enabled=this.checked;
+                renderColorList();updateApplyBtn();schedulePreview();
             });
 
             var sw=document.createElement('div');
-            sw.className='swatch-sm';
-            sw.style.backgroundColor=c.hex;
+            sw.className='swatch-sm';sw.style.backgroundColor=c.hex;
 
             var lbl=document.createElement('span');
             lbl.className='hex-label';
             lbl.textContent=c.hex.toUpperCase()+' ('+c.r+','+c.g+','+c.b+')';
 
             var btn=document.createElement('button');
-            btn.className='remove-btn';
-            btn.textContent='\\u00d7';
+            btn.className='remove-btn';btn.textContent='\\u00d7';
             btn.setAttribute('data-index',String(i));
             btn.addEventListener('click',function(ev){
                 ev.stopPropagation();
-                var idx=parseInt(this.getAttribute('data-index'));
-                pickedColors.splice(idx,1);
-                renderColorList();
-                updateApplyBtn();
-                schedulePreview();
+                pickedColors.splice(parseInt(this.getAttribute('data-index')),1);
+                renderColorList();updateApplyBtn();schedulePreview();
             });
 
-            item.appendChild(cb);
-            item.appendChild(sw);
-            item.appendChild(lbl);
-            item.appendChild(btn);
+            item.appendChild(cb);item.appendChild(sw);item.appendChild(lbl);item.appendChild(btn);
             colorListEl.appendChild(item);
         });
     }
 
     function updateApplyBtn(){
-        var hasEnabled=pickedColors.some(function(c){return c.enabled;});
-        applyBtn.disabled=!hasEnabled;
+        applyBtn.disabled=!pickedColors.some(function(c){return c.enabled;});
     }
 
     clearColorsBtn.addEventListener('click',function(){
-        pickedColors=[];
-        renderColorList();
-        applyBtn.disabled=true;
-        schedulePreview();
+        pickedColors=[];renderColorList();applyBtn.disabled=true;schedulePreview();
     });
 
     /* ── Sliders ── */
@@ -436,10 +597,9 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         var enabled=pickedColors.filter(function(c){return c.enabled;});
         if(enabled.length===0)return;
         applyBtn.disabled=true;
-        var colors=enabled.map(function(c){return c.hex;}).join(',');
         vscode.postMessage({
             command:'apply',
-            colors:colors,
+            colors:enabled.map(function(c){return c.hex;}).join(','),
             tolerance:parseInt(toleranceSlider.value),
             feather:parseInt(featherSlider.value)
         });
@@ -451,19 +611,15 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     });
 
     resetBtn.addEventListener('click',function(){
-        processedImg=null;
-        showProcessed=false;
-        pickedColors=[];
-        previewOverlay=null;
-        renderColorList();
-        applyBtn.disabled=true;
-        saveBtn.disabled=true;
-        fitAndDraw();
-        setStatus('Reset. Click to pick new colors.');
+        processedImg=null;showProcessed=false;
+        pickedColors=[];previewOverlay=null;
+        maskCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height);
+        renderColorList();applyBtn.disabled=true;saveBtn.disabled=true;
+        fitAndDraw();setStatus('Reset. Click to pick new colors.');
     });
 
     /* ── Preview overlay ── */
-    var previewOverlay=null; /* ImageData or null */
+    var previewOverlay=null;
     var previewTimer=null;
 
     function schedulePreview(){
@@ -480,13 +636,20 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         var w=offCanvas.width,h=offCanvas.height;
         var src=offCtx.getImageData(0,0,w,h);
         var sd=src.data;
-        var overlay=ctx.createImageData(w,h);
-        var od=overlay.data;
+        var msk=maskCtx.getImageData(0,0,w,h);
+        var md=msk.data;
+        var ov=ctx.createImageData(w,h);
+        var od=ov.data;
         var tol=parseFloat(toleranceSlider.value);
         var feath=parseFloat(featherSlider.value);
 
         for(var p=0;p<w*h;p++){
             var idx=p*4;
+            /* Blue tint for protected pixels */
+            if(md[idx+3]>128){
+                od[idx]=60;od[idx+1]=120;od[idx+2]=255;od[idx+3]=70;
+                continue;
+            }
             var pr=sd[idx],pg=sd[idx+1],pb=sd[idx+2];
             var minAlpha=1.0;
             for(var ci=0;ci<enabled.length;ci++){
@@ -498,16 +661,13 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
                 else{a=dist<=tol?0:1;}
                 if(a<minAlpha)minAlpha=a;
             }
-            /* matched pixels → red tint overlay */
             var strength=1.0-minAlpha;
             if(strength>0.01){
-                od[idx]=255;   /* R */
-                od[idx+1]=60;  /* G */
-                od[idx+2]=60;  /* B */
-                od[idx+3]=Math.round(strength*140); /* A */
+                od[idx]=255;od[idx+1]=60;od[idx+2]=60;
+                od[idx+3]=Math.round(strength*140);
             }
         }
-        previewOverlay=overlay;
+        previewOverlay=ov;
         fitAndDraw();
     }
 
@@ -515,10 +675,9 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     function fitAndDraw(){
         var img=(showProcessed&&processedImg)?processedImg:originalImg;
         if(!img)return;
-        canvas.width=img.width;
-        canvas.height=img.height;
+        canvas.width=img.width;canvas.height=img.height;
 
-        var container=canvas.parentElement;
+        var container=canvas.parentElement.parentElement; /* .canvas-area */
         var maxW=container.clientWidth-32;
         var maxH=container.clientHeight-32;
         var scale=Math.min(maxW/img.width,maxH/img.height,1);
@@ -529,27 +688,31 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         if(checkerCb.checked)drawCheckerboard();
         ctx.drawImage(img,0,0);
 
-        /* draw preview overlay */
-        if(previewCb.checked&&previewOverlay&&!showProcessed){
-            ctx.putImageData(previewOverlay,0,0);
-            /* redraw original underneath where overlay is transparent */
-            /* Use a temp canvas to composite properly */
-            var tmp=document.createElement('canvas');
-            tmp.width=canvas.width;tmp.height=canvas.height;
-            var tctx=tmp.getContext('2d');
-            if(checkerCb.checked){
-                var s=12,cols=Math.ceil(tmp.width/s),rows=Math.ceil(tmp.height/s);
-                for(var rr=0;rr<rows;rr++){for(var cc=0;cc<cols;cc++){
-                    tctx.fillStyle=((cc+rr)%2===0)?'#e0e0e0':'#ffffff';
-                    tctx.fillRect(cc*s,rr*s,s,s);
-                }}
+        if(!showProcessed){
+            if(previewCb.checked&&previewOverlay){
+                /* Overlay with both red (matched) and blue (protected) */
+                var ovTmp=document.createElement('canvas');
+                ovTmp.width=canvas.width;ovTmp.height=canvas.height;
+                ovTmp.getContext('2d').putImageData(previewOverlay,0,0);
+                ctx.drawImage(ovTmp,0,0);
+            }else{
+                /* Show mask tint only (no preview) */
+                drawMaskTint();
             }
-            tctx.drawImage(img,0,0);
-            tctx.globalAlpha=1;
-            tctx.drawImage(canvas,0,0);
-            ctx.clearRect(0,0,canvas.width,canvas.height);
-            ctx.drawImage(tmp,0,0);
         }
+        syncOverlay();
+    }
+
+    function drawMaskTint(){
+        if(maskCanvas.width===0||maskCanvas.height===0)return;
+        var tmp=document.createElement('canvas');
+        tmp.width=maskCanvas.width;tmp.height=maskCanvas.height;
+        var tc=tmp.getContext('2d');
+        tc.fillStyle='rgba(60,120,255,0.25)';
+        tc.fillRect(0,0,tmp.width,tmp.height);
+        tc.globalCompositeOperation='destination-in';
+        tc.drawImage(maskCanvas,0,0);
+        ctx.drawImage(tmp,0,0);
     }
 
     function drawCheckerboard(){
