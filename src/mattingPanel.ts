@@ -190,8 +190,13 @@ export class MattingPanel {
 *{margin:0;padding:0;box-sizing:border-box}
 body{overflow:hidden;background:var(--vscode-editor-background);color:var(--vscode-foreground);font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}
 .container{display:flex;height:100vh}
-.canvas-area{flex:1;display:flex;align-items:center;justify-content:center;overflow:auto;padding:16px;background:var(--vscode-editor-background)}
+.canvas-area{flex:1;display:flex;align-items:center;justify-content:center;overflow:auto;padding:16px;background:var(--vscode-editor-background);position:relative}
 .canvas-wrap{position:relative;display:inline-block}
+.zoom-bar{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;background:var(--vscode-editor-background);border:1px solid var(--vscode-panel-border);box-shadow:0 2px 8px rgba(0,0,0,.3);z-index:10;opacity:0.9}
+.zoom-bar:hover{opacity:1}
+.zoom-bar button{width:28px;height:28px;border:1px solid var(--vscode-panel-border);border-radius:4px;background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;padding:0}
+.zoom-bar button:hover{background:var(--vscode-button-secondaryHoverBackground)}
+.zoom-label{font-size:11px;font-family:monospace;min-width:44px;text-align:center;user-select:none}
 canvas#canvas{cursor:crosshair;display:block;border:1px solid var(--vscode-panel-border);box-shadow:0 2px 8px rgba(0,0,0,.25)}
 canvas#overlay{position:absolute;left:0;top:0;pointer-events:none;border:1px solid transparent}
 .sidebar{width:300px;min-width:300px;padding:16px;overflow-y:auto;background:var(--vscode-sideBar-background);border-left:1px solid var(--vscode-sideBar-border,var(--vscode-panel-border));display:flex;flex-direction:column;gap:14px}
@@ -237,6 +242,12 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     <div class="canvas-wrap">
       <canvas id="canvas"></canvas>
       <canvas id="overlay"></canvas>
+    </div>
+    <div class="zoom-bar">
+      <button id="zoomOutBtn" title="Zoom Out">&#8722;</button>
+      <span id="zoomLabel" class="zoom-label">Fit</span>
+      <button id="zoomInBtn" title="Zoom In">&#43;</button>
+      <button id="zoomFitBtn" title="Fit to Window" style="font-size:11px;width:auto;padding:0 6px">Fit</button>
     </div>
   </div>
   <div class="sidebar">
@@ -334,6 +345,15 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     var isDrawing=false;
     var dragStart=null;
     var lastBrushPt=null;
+
+    /* ── Zoom state ── */
+    var zoomLevel=0; /* 0 = fit-to-window, >0 = explicit percentage */
+    var zoomFitScale=1;
+    var ZOOM_STEPS=[10,25,33,50,67,75,80,90,100,110,125,150,175,200,250,300,400,500];
+    var zoomInBtn=document.getElementById('zoomInBtn');
+    var zoomOutBtn=document.getElementById('zoomOutBtn');
+    var zoomFitBtn=document.getElementById('zoomFitBtn');
+    var zoomLabel=document.getElementById('zoomLabel');
 
     vscode.postMessage({command:'ready'});
 
@@ -436,7 +456,7 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         if(activeTool==='picker'){pickColor(p.x,p.y);return;}
         isDrawing=true;
         if(activeTool==='brush'||activeTool==='eraser'){
-            lastBrushPt=p;paintBrushAt(p.x,p.y);
+            lastBrushPt=p;paintBrushAt(p.x,p.y);fitAndDraw();
         }else{dragStart=p;}
     });
 
@@ -444,11 +464,10 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         var p=getCanvasCoords(e);
         /* cursor indicator for brush/eraser */
         if(activeTool==='brush'||activeTool==='eraser'){
-            syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
-            var r=parseInt(brushSizeSlider.value)/2;
-            oCtx.strokeStyle=activeTool==='brush'?'rgba(0,120,255,0.8)':'rgba(255,80,80,0.8)';
-            oCtx.lineWidth=1.5;
-            oCtx.beginPath();oCtx.arc(p.x,p.y,r,0,Math.PI*2);oCtx.stroke();
+            if(!isDrawing){
+                syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
+                drawBrushCursor(p);
+            }
         }
         if(!isDrawing)return;
         if(activeTool==='brush'||activeTool==='eraser'){
@@ -461,8 +480,11 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
                     var t=i/steps;
                     paintBrushAt(Math.round(lastBrushPt.x+dx*t),Math.round(lastBrushPt.y+dy*t));
                 }
+                lastBrushPt=p;
             }
-            lastBrushPt=p;
+            fitAndDraw();
+            /* redraw cursor after fitAndDraw (which clears overlay) */
+            drawBrushCursor(p);
         }else if((activeTool==='circle'||activeTool==='rect')&&dragStart){
             syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
             drawShapePreview(dragStart,p);
@@ -488,13 +510,19 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     });
 
     /* ── Mask drawing ── */
+    function drawBrushCursor(p){
+        syncOverlay();oCtx.clearRect(0,0,overlayEl.width,overlayEl.height);
+        var r=parseInt(brushSizeSlider.value)/2;
+        oCtx.strokeStyle=activeTool==='brush'?'rgba(0,120,255,0.8)':'rgba(255,80,80,0.8)';
+        oCtx.lineWidth=1.5;
+        oCtx.beginPath();oCtx.arc(p.x,p.y,r,0,Math.PI*2);oCtx.stroke();
+    }
     function paintBrushAt(x,y){
         var r=parseInt(brushSizeSlider.value)/2;
         maskCtx.globalCompositeOperation=activeTool==='eraser'?'destination-out':'source-over';
         maskCtx.fillStyle='white';
         maskCtx.beginPath();maskCtx.arc(x,y,r,0,Math.PI*2);maskCtx.fill();
         maskCtx.globalCompositeOperation='source-over';
-        fitAndDraw();
     }
     function drawMaskEllipse(s,e){
         var cx=(s.x+e.x)/2,cy=(s.y+e.y)/2;
@@ -671,16 +699,53 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         fitAndDraw();
     }
 
+    /* ── Zoom controls ── */
+    function getFitScale(){
+        if(!originalImg)return 1;
+        var container=canvas.parentElement.parentElement;
+        var maxW=container.clientWidth-32;
+        var maxH=container.clientHeight-32;
+        return Math.min(maxW/originalImg.width,maxH/originalImg.height,1);
+    }
+    function applyZoom(pct){
+        zoomLevel=pct;
+        if(pct===0){zoomLabel.textContent='Fit';}
+        else{zoomLabel.textContent=pct+'%';}
+        fitAndDraw();
+    }
+    zoomInBtn.addEventListener('click',function(){
+        if(!originalImg)return;
+        var cur=zoomLevel===0?Math.round(getFitScale()*100):zoomLevel;
+        for(var i=0;i<ZOOM_STEPS.length;i++){if(ZOOM_STEPS[i]>cur){applyZoom(ZOOM_STEPS[i]);return;}}
+    });
+    zoomOutBtn.addEventListener('click',function(){
+        if(!originalImg)return;
+        var cur=zoomLevel===0?Math.round(getFitScale()*100):zoomLevel;
+        for(var i=ZOOM_STEPS.length-1;i>=0;i--){if(ZOOM_STEPS[i]<cur){applyZoom(ZOOM_STEPS[i]);return;}}
+    });
+    zoomFitBtn.addEventListener('click',function(){applyZoom(0);});
+    document.querySelector('.canvas-area').addEventListener('wheel',function(e){
+        if(!originalImg)return;
+        if(!e.ctrlKey&&!e.metaKey)return;
+        e.preventDefault();
+        var cur=zoomLevel===0?Math.round(getFitScale()*100):zoomLevel;
+        if(e.deltaY<0){for(var i=0;i<ZOOM_STEPS.length;i++){if(ZOOM_STEPS[i]>cur){applyZoom(ZOOM_STEPS[i]);return;}}}
+        else{for(var i=ZOOM_STEPS.length-1;i>=0;i--){if(ZOOM_STEPS[i]<cur){applyZoom(ZOOM_STEPS[i]);return;}}}
+    },{passive:false});
+
     /* ── Drawing ── */
     function fitAndDraw(){
         var img=(showProcessed&&processedImg)?processedImg:originalImg;
         if(!img)return;
         canvas.width=img.width;canvas.height=img.height;
 
-        var container=canvas.parentElement.parentElement; /* .canvas-area */
-        var maxW=container.clientWidth-32;
-        var maxH=container.clientHeight-32;
-        var scale=Math.min(maxW/img.width,maxH/img.height,1);
+        var scale;
+        if(zoomLevel===0){
+            scale=getFitScale();
+        }else{
+            scale=zoomLevel/100;
+        }
+        zoomFitScale=scale;
         canvas.style.width=Math.floor(img.width*scale)+'px';
         canvas.style.height=Math.floor(img.height*scale)+'px';
 
@@ -695,10 +760,9 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
                 ovTmp.width=canvas.width;ovTmp.height=canvas.height;
                 ovTmp.getContext('2d').putImageData(previewOverlay,0,0);
                 ctx.drawImage(ovTmp,0,0);
-            }else{
-                /* Show mask tint only (no preview) */
-                drawMaskTint();
             }
+            /* Always show real-time mask tint so brush strokes are visible immediately */
+            drawMaskTint();
         }
         syncOverlay();
     }
