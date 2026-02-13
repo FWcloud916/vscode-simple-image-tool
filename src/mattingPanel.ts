@@ -199,6 +199,8 @@ canvas{cursor:crosshair;display:block;border:1px solid var(--vscode-panel-border
 .color-list{max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
 .color-empty{font-size:11px;opacity:.5;padding:8px 0;text-align:center}
 .color-item{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:4px;background:var(--vscode-list-hoverBackground,rgba(255,255,255,.04))}
+.color-item.disabled{opacity:.4}
+.color-cb{accent-color:var(--vscode-button-background);flex-shrink:0}
 .swatch-sm{width:22px;height:22px;border-radius:4px;border:1px solid var(--vscode-panel-border);flex-shrink:0}
 .hex-label{flex:1;font-size:11px;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .remove-btn{background:none;border:none;color:var(--vscode-foreground);opacity:.5;cursor:pointer;font-size:16px;line-height:1;padding:0 2px}
@@ -248,6 +250,12 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     </div>
     <div class="section">
       <div class="check-row">
+        <input type="checkbox" id="preview" checked>
+        <label for="preview">Preview selected range</label>
+      </div>
+    </div>
+    <div class="section">
+      <div class="check-row">
         <input type="checkbox" id="checkerboard" checked>
         <label for="checkerboard">Show transparency grid</label>
       </div>
@@ -271,6 +279,7 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     var toleranceVal=document.getElementById('toleranceVal');
     var featherSlider=document.getElementById('feather');
     var featherVal=document.getElementById('featherVal');
+    var previewCb=document.getElementById('preview');
     var checkerCb=document.getElementById('checkerboard');
     var applyBtn=document.getElementById('applyBtn');
     var saveBtn=document.getElementById('saveBtn');
@@ -280,7 +289,7 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
     var originalImg=null;
     var processedImg=null;
     var showProcessed=false;
-    var pickedColors=[];
+    var pickedColors=[];  /* {r,g,b,hex,enabled} */
 
     var offCanvas=document.createElement('canvas');
     var offCtx=offCanvas.getContext('2d',{willReadFrequently:true});
@@ -316,7 +325,7 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
             img2.src=msg.dataUrl;
         }else if(msg.command==='status'){
             setStatus(msg.text);
-            if(!msg.busy&&pickedColors.length>0){applyBtn.disabled=false;}
+            if(!msg.busy)updateApplyBtn();
         }
     });
 
@@ -337,10 +346,11 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         for(var i=0;i<pickedColors.length;i++){
             if(pickedColors[i].hex===hex)return;
         }
-        pickedColors.push({r:r,g:g,b:b,hex:hex});
+        pickedColors.push({r:r,g:g,b:b,hex:hex,enabled:true});
         renderColorList();
-        applyBtn.disabled=false;
+        updateApplyBtn();
         clearColorsBtn.classList.remove('hidden');
+        schedulePreview();
     });
 
     function toHex(n){var s=n.toString(16);return s.length<2?'0'+s:s;}
@@ -358,7 +368,21 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         }
         pickedColors.forEach(function(c,i){
             var item=document.createElement('div');
-            item.className='color-item';
+            item.className='color-item'+(c.enabled?'':' disabled');
+
+            var cb=document.createElement('input');
+            cb.type='checkbox';
+            cb.className='color-cb';
+            cb.checked=c.enabled;
+            cb.setAttribute('data-index',String(i));
+            cb.addEventListener('change',function(ev){
+                ev.stopPropagation();
+                var idx=parseInt(this.getAttribute('data-index'));
+                pickedColors[idx].enabled=this.checked;
+                renderColorList();
+                updateApplyBtn();
+                schedulePreview();
+            });
 
             var sw=document.createElement('div');
             sw.className='swatch-sm';
@@ -377,9 +401,11 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
                 var idx=parseInt(this.getAttribute('data-index'));
                 pickedColors.splice(idx,1);
                 renderColorList();
-                if(pickedColors.length===0)applyBtn.disabled=true;
+                updateApplyBtn();
+                schedulePreview();
             });
 
+            item.appendChild(cb);
             item.appendChild(sw);
             item.appendChild(lbl);
             item.appendChild(btn);
@@ -387,22 +413,30 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         });
     }
 
+    function updateApplyBtn(){
+        var hasEnabled=pickedColors.some(function(c){return c.enabled;});
+        applyBtn.disabled=!hasEnabled;
+    }
+
     clearColorsBtn.addEventListener('click',function(){
         pickedColors=[];
         renderColorList();
         applyBtn.disabled=true;
+        schedulePreview();
     });
 
     /* ── Sliders ── */
-    toleranceSlider.addEventListener('input',function(){toleranceVal.textContent=toleranceSlider.value;});
-    featherSlider.addEventListener('input',function(){featherVal.textContent=featherSlider.value;});
+    toleranceSlider.addEventListener('input',function(){toleranceVal.textContent=toleranceSlider.value;schedulePreview();});
+    featherSlider.addEventListener('input',function(){featherVal.textContent=featherSlider.value;schedulePreview();});
+    previewCb.addEventListener('change',function(){fitAndDraw();});
     checkerCb.addEventListener('change',function(){fitAndDraw();});
 
     /* ── Buttons ── */
     applyBtn.addEventListener('click',function(){
-        if(pickedColors.length===0)return;
+        var enabled=pickedColors.filter(function(c){return c.enabled;});
+        if(enabled.length===0)return;
         applyBtn.disabled=true;
-        var colors=pickedColors.map(function(c){return c.hex;}).join(',');
+        var colors=enabled.map(function(c){return c.hex;}).join(',');
         vscode.postMessage({
             command:'apply',
             colors:colors,
@@ -420,12 +454,62 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         processedImg=null;
         showProcessed=false;
         pickedColors=[];
+        previewOverlay=null;
         renderColorList();
         applyBtn.disabled=true;
         saveBtn.disabled=true;
         fitAndDraw();
         setStatus('Reset. Click to pick new colors.');
     });
+
+    /* ── Preview overlay ── */
+    var previewOverlay=null; /* ImageData or null */
+    var previewTimer=null;
+
+    function schedulePreview(){
+        if(previewTimer)clearTimeout(previewTimer);
+        previewTimer=setTimeout(computePreview,80);
+    }
+
+    function computePreview(){
+        previewTimer=null;
+        if(!originalImg||showProcessed){previewOverlay=null;fitAndDraw();return;}
+        var enabled=pickedColors.filter(function(c){return c.enabled;});
+        if(enabled.length===0){previewOverlay=null;fitAndDraw();return;}
+
+        var w=offCanvas.width,h=offCanvas.height;
+        var src=offCtx.getImageData(0,0,w,h);
+        var sd=src.data;
+        var overlay=ctx.createImageData(w,h);
+        var od=overlay.data;
+        var tol=parseFloat(toleranceSlider.value);
+        var feath=parseFloat(featherSlider.value);
+
+        for(var p=0;p<w*h;p++){
+            var idx=p*4;
+            var pr=sd[idx],pg=sd[idx+1],pb=sd[idx+2];
+            var minAlpha=1.0;
+            for(var ci=0;ci<enabled.length;ci++){
+                var ec=enabled[ci];
+                var dr=pr-ec.r,dg=pg-ec.g,db=pb-ec.b;
+                var dist=Math.sqrt(dr*dr+dg*dg+db*db);
+                var a;
+                if(feath>0){a=Math.min(Math.max((dist-tol)/feath,0),1);}
+                else{a=dist<=tol?0:1;}
+                if(a<minAlpha)minAlpha=a;
+            }
+            /* matched pixels → red tint overlay */
+            var strength=1.0-minAlpha;
+            if(strength>0.01){
+                od[idx]=255;   /* R */
+                od[idx+1]=60;  /* G */
+                od[idx+2]=60;  /* B */
+                od[idx+3]=Math.round(strength*140); /* A */
+            }
+        }
+        previewOverlay=overlay;
+        fitAndDraw();
+    }
 
     /* ── Drawing ── */
     function fitAndDraw(){
@@ -444,6 +528,28 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         ctx.clearRect(0,0,canvas.width,canvas.height);
         if(checkerCb.checked)drawCheckerboard();
         ctx.drawImage(img,0,0);
+
+        /* draw preview overlay */
+        if(previewCb.checked&&previewOverlay&&!showProcessed){
+            ctx.putImageData(previewOverlay,0,0);
+            /* redraw original underneath where overlay is transparent */
+            /* Use a temp canvas to composite properly */
+            var tmp=document.createElement('canvas');
+            tmp.width=canvas.width;tmp.height=canvas.height;
+            var tctx=tmp.getContext('2d');
+            if(checkerCb.checked){
+                var s=12,cols=Math.ceil(tmp.width/s),rows=Math.ceil(tmp.height/s);
+                for(var rr=0;rr<rows;rr++){for(var cc=0;cc<cols;cc++){
+                    tctx.fillStyle=((cc+rr)%2===0)?'#e0e0e0':'#ffffff';
+                    tctx.fillRect(cc*s,rr*s,s,s);
+                }}
+            }
+            tctx.drawImage(img,0,0);
+            tctx.globalAlpha=1;
+            tctx.drawImage(canvas,0,0);
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            ctx.drawImage(tmp,0,0);
+        }
     }
 
     function drawCheckerboard(){
