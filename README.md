@@ -1,8 +1,20 @@
 # Simple Image Tool
 
-A lightweight VS Code extension for quick image editing — right-click any image in the Explorer to get started.
+A lightweight VS Code extension for quick image editing — right-click any image in the Explorer to get started, or use the **`@image-tool`** chat participant in GitHub Copilot.
 
 ## Features
+
+### 🤖 Chat Participant (NEW!)
+
+Use natural language with `@image-tool` in GitHub Copilot Chat:
+
+```
+@image-tool convert logo.png to webp
+@image-tool resize icon.png to 512x512
+@image-tool remove white background from photo.jpg
+```
+
+[Learn more about the chat participant →](./docs/SKILL_USAGE.md)
 
 ### Convert Image Format
 

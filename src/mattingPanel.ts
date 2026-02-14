@@ -3,6 +3,12 @@ import * as cp from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
 
+export interface MattingOptions {
+    initialColors?: string[];  // hex colors like ["#FFFFFF"]
+    tolerance?: number;
+    feather?: number;
+}
+
 export class MattingPanel {
     public static currentPanel: MattingPanel | undefined;
     private static readonly viewType = 'stickerMatting';
@@ -11,20 +17,26 @@ export class MattingPanel {
     private readonly _context: vscode.ExtensionContext;
     private _imageUri: vscode.Uri;
     private _pythonPath: string;
+    private _options: MattingOptions;
     private _disposables: vscode.Disposable[] = [];
 
     /* ------------------------------------------------------------------ */
     /*  Public API                                                         */
     /* ------------------------------------------------------------------ */
 
-    public static createOrShow(context: vscode.ExtensionContext, imageUri: vscode.Uri, pythonPath: string) {
+    public static createOrShow(context: vscode.ExtensionContext, imageUri: vscode.Uri, pythonPath: string, options?: MattingOptions) {
+        console.log('[MattingPanel] createOrShow called with options:', JSON.stringify(options));
         const column = vscode.ViewColumn.One;
 
         if (MattingPanel.currentPanel) {
+            console.log('[MattingPanel] Reusing existing panel');
             MattingPanel.currentPanel._panel.reveal(column);
+            MattingPanel.currentPanel._options = options || {};
             MattingPanel.currentPanel._updateImage(imageUri);
+            MattingPanel.currentPanel._sendInitialOptions();
             return;
         }
+        console.log('[MattingPanel] Creating new panel');
 
         const panel = vscode.window.createWebviewPanel(
             MattingPanel.viewType,
@@ -33,7 +45,7 @@ export class MattingPanel {
             { enableScripts: true, retainContextWhenHidden: true }
         );
 
-        MattingPanel.currentPanel = new MattingPanel(panel, context, imageUri, pythonPath);
+        MattingPanel.currentPanel = new MattingPanel(panel, context, imageUri, pythonPath, options);
     }
 
     public dispose() {
@@ -52,11 +64,13 @@ export class MattingPanel {
         context: vscode.ExtensionContext,
         imageUri: vscode.Uri,
         pythonPath: string,
+        options?: MattingOptions,
     ) {
         this._panel = panel;
         this._context = context;
         this._imageUri = imageUri;
         this._pythonPath = pythonPath;
+        this._options = options || {};
 
         this._panel.webview.html = this._getHtml();
 
@@ -104,6 +118,7 @@ export class MattingPanel {
         switch (msg.command) {
             case 'ready':
                 this._sendImage();
+                this._sendInitialOptions();
                 break;
             case 'apply':
                 this._runMatting(msg.colors, msg.tolerance, msg.feather);
@@ -111,6 +126,22 @@ export class MattingPanel {
             case 'save':
                 await this._saveResult(msg.dataUrl);
                 break;
+        }
+    }
+
+    public _sendInitialOptions() {
+        const opts = this._options;
+        console.log('[MattingPanel] _sendInitialOptions called, options:', JSON.stringify(opts));
+        if (opts.initialColors && opts.initialColors.length > 0) {
+            console.log('[MattingPanel] Sending setInitialColors to webview:', opts.initialColors);
+            this._panel.webview.postMessage({
+                command: 'setInitialColors',
+                colors: opts.initialColors,
+                tolerance: opts.tolerance,
+                feather: opts.feather,
+            });
+        } else {
+            console.log('[MattingPanel] Not sending colors - none provided or empty');
         }
     }
 
@@ -393,6 +424,55 @@ input[type="range"]{width:100%;accent-color:var(--vscode-button-background)}
         }else if(msg.command==='status'){
             setStatus(msg.text);
             if(!msg.busy)updateApplyBtn();
+        }else if(msg.command==='setInitialColors'){
+            /* Pre-populate colors from chat participant */
+            console.log('[Webview] Received setInitialColors:', msg);
+            function applyInitialColors(m){
+                console.log('[Webview] Applying initial colors, originalImg exists:', !!originalImg);
+                pickedColors=[];
+                var colors=m.colors||[];
+                console.log('[Webview] Processing colors:', colors);
+                colors.forEach(function(hex){
+                    hex=hex.toUpperCase();
+                    var h=hex.replace('#','');
+                    var r=parseInt(h.substring(0,2),16);
+                    var g=parseInt(h.substring(2,4),16);
+                    var b=parseInt(h.substring(4,6),16);
+                    console.log('[Webview] Adding color:', hex, 'rgb('+r+','+g+','+b+')');
+                    pickedColors.push({r:r,g:g,b:b,hex:hex,enabled:true});
+                });
+                if(m.tolerance!==undefined){toleranceSlider.value=String(m.tolerance);toleranceVal.textContent=String(m.tolerance);}
+                if(m.feather!==undefined){featherSlider.value=String(m.feather);featherVal.textContent=String(m.feather);}
+                console.log('[Webview] Final pickedColors:', pickedColors);
+                renderColorList();updateApplyBtn();
+                clearColorsBtn.classList.remove('hidden');
+                schedulePreview();
+            }
+            /* Defer until image loaded if needed */
+            if(!originalImg){
+                console.log('[Webview] Image not loaded yet, waiting...');
+                var waitCount=0;
+                var waitInterval=setInterval(function(){
+                    waitCount++;
+                    if(originalImg||waitCount>50){
+                        clearInterval(waitInterval);
+                        if(originalImg){
+                            console.log('[Webview] Image loaded after waiting');
+                            applyInitialColors(msg);
+                        }else{
+                            console.log('[Webview] Timeout waiting for image');
+                        }
+                    }
+                },100);
+            }else{
+                console.log('[Webview] Image already loaded, applying immediately');
+                applyInitialColors(msg);
+            }
+            if(msg.tolerance!==undefined){toleranceSlider.value=String(msg.tolerance);toleranceVal.textContent=String(msg.tolerance);}
+            if(msg.feather!==undefined){featherSlider.value=String(msg.feather);featherVal.textContent=String(msg.feather);}
+            renderColorList();updateApplyBtn();
+            clearColorsBtn.classList.remove('hidden');
+            schedulePreview();
         }
     });
 

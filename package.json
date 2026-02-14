@@ -22,6 +22,28 @@
     "activationEvents": [],
     "main": "./out/extension.js",
     "contributes": {
+        "chatParticipants": [
+            {
+                "id": "simple-image-tool.assistant",
+                "name": "image-tool",
+                "description": "Image editing operations: convert formats, resize, and remove backgrounds",
+                "isSticky": false,
+                "commands": [
+                    {
+                        "name": "convert",
+                        "description": "Convert image format (jpg, png, webp, svg, etc.)"
+                    },
+                    {
+                        "name": "resize",
+                        "description": "Resize image to specified dimensions"
+                    },
+                    {
+                        "name": "matting",
+                        "description": "Remove background color from image"
+                    }
+                ]
+            }
+        ],
         "commands": [
             {
                 "command": "simple-image-tool.convertImage",
