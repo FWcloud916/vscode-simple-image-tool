@@ -84,6 +84,17 @@
                     "type": "string",
                     "default": "uv",
                     "description": "Path to the uv executable (https://docs.astral.sh/uv/)"
+                },
+                "simple-image-tool.matting.autoExecute": {
+                    "type": "string",
+                    "enum": ["preview", "execute", "ask"],
+                    "enumDescriptions": [
+                        "Always open preview panel (default)",
+                        "Automatically execute when color is specified",
+                        "Ask each time"
+                    ],
+                    "default": "preview",
+                    "description": "Behavior when removing background via chat participant"
                 }
             }
         }

@@ -7,6 +7,7 @@ export interface MattingOptions {
     initialColors?: string[];  // hex colors like ["#FFFFFF"]
     tolerance?: number;
     feather?: number;
+    executeDirectly?: boolean;  // if true, execute without opening preview panel
 }
 
 export class MattingPanel {

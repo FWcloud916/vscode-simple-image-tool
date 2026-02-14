@@ -21,7 +21,7 @@ export function parseIntent(prompt: string, workspaceRoot?: string): ParseResult
     }
 
     // Matting/background removal operation
-    if (/remove\s+(\w+\s+)?background/.test(lower) || lower.includes('matting') || 
+    if (/remove\s+(\w+\s+)?background/.test(lower) || lower.includes('matting') ||
         lower.includes('strip background') || lower.includes('remove color')) {
         return parseMattingIntent(prompt, workspaceRoot);
     }
@@ -49,12 +49,12 @@ function parseConvertIntent(prompt: string, workspaceRoot?: string): ParseResult
     const ultraSimplified = prompt.match(/^to\s+(\w+)$/i);
 
     const targetFormat = (
-        formatOnly?.[1] || 
-        withFile?.[2] || 
+        formatOnly?.[1] ||
+        withFile?.[2] ||
         simplifiedWithFile?.[2] ||
         ultraSimplified?.[1]
     )?.toLowerCase();
-    
+
     // If targetFormat is provided, validate it
     if (targetFormat) {
         const validFormats = ['jpg', 'jpeg', 'png', 'webp', 'svg', 'bmp', 'tiff', 'gif'];
@@ -75,7 +75,7 @@ function parseConvertIntent(prompt: string, workspaceRoot?: string): ParseResult
     } else if (simplifiedWithFile) {
         filePath = simplifiedWithFile[1]?.trim();
     }
-    
+
     const files = filePath ? resolveFiles(filePath, workspaceRoot) : [];
 
     const operation: ConvertOperation = {
@@ -97,7 +97,7 @@ function parseResizeIntent(prompt: string, workspaceRoot?: string): ParseResult 
     const noParams = prompt.match(/^resize$/i);
 
     const dimensions = (dimOnly ? dimOnly[1] : withFile?.[2])?.toLowerCase();
-    
+
     // If dimensions are provided, validate them
     if (dimensions) {
         const dimMatch = dimensions.match(/^(\d*)x(\d*)$/);

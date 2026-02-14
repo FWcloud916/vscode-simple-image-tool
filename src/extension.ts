@@ -30,7 +30,7 @@ export function activate(context: vscode.ExtensionContext) {
             }
 
             let format = targetFormat?.toLowerCase();
-            
+
             // If no format provided, show picker
             if (!format) {
                 const inputExt = path.extname(uri.fsPath).toLowerCase().slice(1);
@@ -56,19 +56,19 @@ export function activate(context: vscode.ExtensionContext) {
                 if (!selected) { return; }
                 format = (selected as any).format;
             }
-            
+
             // Validate format
             if (!format) {
                 vscode.window.showErrorMessage('No format specified.');
                 return;
             }
-            
+
             const validFormats = ['jpg', 'jpeg', 'png', 'webp', 'svg', 'bmp', 'tiff', 'gif'];
             if (!validFormats.includes(format)) {
                 vscode.window.showErrorMessage(`Unsupported format: ${format}`);
                 return;
             }
-            
+
             // At this point format is definitely a string (passed both checks above)
             const finalFormat = format as string;
 
@@ -141,8 +141,8 @@ export function activate(context: vscode.ExtensionContext) {
                 return;
             }
 
-            // If colors provided, execute directly without opening panel
-            if (options?.initialColors && options.initialColors.length > 0) {
+            // Execute directly only if explicitly requested, otherwise open preview panel
+            if (options?.executeDirectly === true && options?.initialColors && options.initialColors.length > 0) {
                 const scriptPath = getScriptPath(context, 'image_matting.py');
                 const colors = options.initialColors.join(',');
                 const tolerance = options.tolerance ?? 30;
@@ -193,7 +193,7 @@ export function activate(context: vscode.ExtensionContext) {
                         })
                 );
             } else {
-                // No colors provided, open interactive panel
+                // Default: open interactive preview panel (with or without initial colors)
                 MattingPanel.createOrShow(context, uri, pythonPath, options);
             }
         }
@@ -231,7 +231,7 @@ export function activate(context: vscode.ExtensionContext) {
             }
 
             let input = dimensions;
-            
+
             // If no dimensions provided, show input box
             if (!input) {
                 input = await vscode.window.showInputBox({
@@ -250,7 +250,7 @@ export function activate(context: vscode.ExtensionContext) {
 
                 if (!input) { return; }
             }
-            
+
             // Validate dimensions
             const m = input.trim().match(/^(\d*)x(\d*)$/i);
             if (!m) {

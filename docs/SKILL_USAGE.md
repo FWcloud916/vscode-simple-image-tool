@@ -30,13 +30,20 @@ Resize images with exact dimensions or maintain aspect ratio.
 
 ### Remove Background
 
-Open the interactive matting panel to remove background colors.
+Open the interactive matting preview panel with pre-selected colors and settings.
 
 ```
 @image-tool remove white background from logo.png
 @image-tool remove background from product.jpg
 @image-tool remove green background from photo.png with tolerance 30
 ```
+
+**How it works:**
+- Opens an interactive preview panel
+- Pre-selects the specified color (if provided)
+- Allows you to adjust tolerance and feather settings
+- Preview the result in real-time
+- Click "Apply Matting" to save when satisfied
 
 ## Features
 
@@ -111,9 +118,10 @@ Or use hex codes directly: `#FF0000`
 
 ## Limitations
 
-- Some operations may still show interactive prompts (format picker, dimension input)
-- Batch operations are queued but may require user interaction
-- Image matting requires manual adjustment in the panel
+- Convert and resize operations may show interactive prompts when parameters are missing
+- Image matting always opens a preview panel for quality control and fine-tuning
+- Batch matting operations are not supported (one file at a time)
+- Some operations require manual confirmation for safety
 
 ## Future Enhancements
 

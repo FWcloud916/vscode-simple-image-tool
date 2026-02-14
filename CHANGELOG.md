@@ -10,7 +10,15 @@ All notable changes to **Simple Image Tool** will be documented in this file.
   - Convert formats: `@image-tool convert logo.png to webp`
   - Resize images: `@image-tool resize icon.png to 512x512`
   - Remove backgrounds: `@image-tool remove white background from photo.jpg`
+- **Smart Automation** — All tools (convert, resize, matting) accept parameters from chat and execute automatically
+  - When parameters are provided: Instant execution without UI prompts
+  - When parameters are missing: Interactive UI prompts for user input
+- **Configurable Matting Behavior** — New VS Code setting `simple-image-tool.matting.autoExecute`:
+  - `preview` (default): Always open preview panel for adjustment before saving
+  - `execute`: Auto-execute when color is specified in chat
+  - `ask`: Show QuickPick to choose between preview or execute each time
 - Intent parser for natural language understanding
+- File reference support via `#file:` syntax in chat
 - Follow-up suggestions for quick re-processing
 - Comprehensive documentation and quick reference guide
 

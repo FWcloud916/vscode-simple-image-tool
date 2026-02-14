@@ -44,6 +44,11 @@
 
 **Colors**: white, black, green, blue, red, or hex codes (#FFFFFF)
 
+**Behavior**: Opens an interactive preview panel where you can:
+- Adjust tolerance and feather settings
+- Preview the matting result in real-time
+- Click "Apply Matting" to save the result
+
 **Examples**:
 - `@image-tool remove white background from logo.png`
 - `@image-tool remove background from product.jpg`

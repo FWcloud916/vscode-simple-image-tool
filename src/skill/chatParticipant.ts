@@ -41,7 +41,7 @@ export function registerChatParticipant(context: vscode.ExtensionContext): vscod
                 stream.markdown('- `convert logo.png to webp`\n');
                 stream.markdown('- `resize icon.png to 512x512`\n');
                 stream.markdown('- `remove white background from product.jpg`\n');
-                
+
                 return { metadata: { command: 'error' } };
             }
 
@@ -68,7 +68,7 @@ export function registerChatParticipant(context: vscode.ExtensionContext): vscod
                 stream.markdown('⚠️ No image files found. Please:\n');
                 stream.markdown('1. Specify a file path in your message, or\n');
                 stream.markdown('2. Reference an image file by dragging it into the chat\n');
-                
+
                 return { metadata: { command: 'no_files' } };
             }
 
@@ -85,7 +85,7 @@ export function registerChatParticipant(context: vscode.ExtensionContext): vscod
 
     // Register the chat participant
     const participant = vscode.chat.createChatParticipant(PARTICIPANT_ID, handler);
-    
+
     participant.iconPath = vscode.Uri.file(
         require('path').join(context.extensionPath, 'icon.png')
     );
