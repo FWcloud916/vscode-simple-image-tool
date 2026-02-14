@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { parseIntent, extractFilesFromContext, extractFilesFromRequest } from './intentParser';
+import { parseIntentWithAI, extractFilesFromContext, extractFilesFromRequest } from './intentParser';
 import { CommandExecutor } from './commandExecutor';
 
 const PARTICIPANT_ID = 'simple-image-tool.assistant';
@@ -26,14 +26,14 @@ export function registerChatParticipant(context: vscode.ExtensionContext): vscod
         const prompt = request.prompt.replace(/#file:[^\s]+/g, '').replace(/\s+/g, ' ').trim();
 
         // Show thinking indicator
-        stream.progress('Analyzing your request...');
+        stream.progress('🤔 Analyzing your request with AI...');
 
         try {
             // Get workspace root for file resolution
             const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
-            // Parse the intent
-            const parseResult = parseIntent(prompt, workspaceRoot);
+            // Parse the intent using AI
+            const parseResult = await parseIntentWithAI(prompt, workspaceRoot);
 
             if (!parseResult.success || !parseResult.operation) {
                 stream.markdown(`❌ ${parseResult.error}\n\n`);

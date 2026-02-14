@@ -56,6 +56,10 @@
             {
                 "command": "simple-image-tool.resizeImage",
                 "title": "Simple Image Tool: Resize Image"
+            },
+            {
+                "command": "simple-image-tool.resetAIPermission",
+                "title": "Simple Image Tool: Reset AI Permission"
             }
         ],
         "menus": {
@@ -95,6 +99,11 @@
                     ],
                     "default": "preview",
                     "description": "Behavior when removing background via chat participant"
+                },
+                "simple-image-tool.enableAI": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Enable AI-powered intent detection using GitHub Copilot (requires permission). Disable to always use pattern-based parsing."
                 }
             }
         }

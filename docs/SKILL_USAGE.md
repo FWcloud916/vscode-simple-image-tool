@@ -4,6 +4,14 @@
 
 The Simple Image Tool now includes a GitHub Copilot Chat participant (`@image-tool`) that lets you perform image operations through natural language commands.
 
+**AI-Powered Intent Detection:**
+- Uses GPT-5 mini via VS Code Language Model API to understand natural language
+- Requires GitHub Copilot access permission for AI features
+- Automatically falls back to pattern-based parsing if Copilot is unavailable or permission is denied
+- Works reliably in all scenarios with or without AI
+- Can be disabled via `simple-image-tool.enableAI` setting
+- Use "Simple Image Tool: Reset AI Permission" command to re-enable AI or request permission again
+
 ## Usage
 
 Open GitHub Copilot Chat (Ctrl+Alt+I / Cmd+Alt+I) and use `@image-tool` followed by your command.
@@ -47,6 +55,8 @@ Open the interactive matting preview panel with pre-selected colors and settings
 
 ## Features
 
+- **AI-Powered Understanding**: Uses GPT-5 mini to comprehend natural language variations and synonyms (requires Copilot permission)
+- **Reliable Fallback**: Automatically switches to pattern-based parsing when AI is unavailable
 - **Natural Language**: Use conversational commands instead of clicking through menus
 - **Context Aware**: Reference files by dragging them into the chat
 - **Follow-ups**: Get suggested next actions after each operation
@@ -137,6 +147,17 @@ Or use hex codes directly: `#FF0000`
 - Ensure you have GitHub Copilot installed and activated
 - Check that the extension is enabled in VS Code
 - Try reloading the window (Ctrl+R / Cmd+R)
+
+**AI intent detection not working?**
+- Verify GitHub Copilot is active and you've granted access permission
+- Extension automatically uses pattern-based parsing as fallback
+- All commands still work without AI, just require more precise syntax
+- **To re-enable AI or request permission again:**
+  1. Open Command Palette (Ctrl+Shift+P / Cmd+Shift+P)
+  2. Run "Simple Image Tool: Reset AI Permission"
+  3. Try your chat command again
+- **To disable AI permanently:**
+  - Set `simple-image-tool.enableAI` to `false` in settings
 
 **Commands not working?**
 - Verify the file path is correct

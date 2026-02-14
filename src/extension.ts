@@ -312,6 +312,34 @@ export function activate(context: vscode.ExtensionContext) {
 
     context.subscriptions.push(convertDisposable, mattingDisposable, resizeDisposable);
 
+    // ── Reset AI Permission Command ──
+    const resetAIDisposable = vscode.commands.registerCommand(
+        'simple-image-tool.resetAIPermission',
+        async () => {
+            const config = vscode.workspace.getConfiguration('simple-image-tool');
+            const enableAI = config.get<boolean>('enableAI', true);
+
+            if (!enableAI) {
+                const enable = await vscode.window.showInformationMessage(
+                    'AI-powered intent detection is currently disabled. Would you like to enable it?',
+                    'Enable AI',
+                    'Cancel'
+                );
+                if (enable === 'Enable AI') {
+                    await config.update('enableAI', true, vscode.ConfigurationTarget.Global);
+                    vscode.window.showInformationMessage('AI-powered intent detection enabled. Next chat command will request permission.');
+                }
+            } else {
+                vscode.window.showInformationMessage(
+                    'AI-powered intent detection is enabled. The next chat command will attempt to use GitHub Copilot and request permission if needed.',
+                    'OK'
+                );
+            }
+        }
+    );
+
+    context.subscriptions.push(resetAIDisposable);
+
     // ── Register Chat Participant ──
     registerChatParticipant(context);
 }

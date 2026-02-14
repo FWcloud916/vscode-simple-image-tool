@@ -10,6 +10,13 @@ All notable changes to **Simple Image Tool** will be documented in this file.
   - Convert formats: `@image-tool convert logo.png to webp`
   - Resize images: `@image-tool resize icon.png to 512x512`
   - Remove backgrounds: `@image-tool remove white background from photo.jpg`
+- **🧠 AI-Powered Intent Detection** — Uses GPT-5 mini via VS Code Language Model API
+  - Requires GitHub Copilot access permission
+  - Understands natural language variations and synonyms
+  - Intelligently extracts operation parameters from context
+  - Automatic fallback to pattern-based parsing when AI is unavailable or permission is denied
+  - New setting `simple-image-tool.enableAI` to control AI usage
+  - New command "Reset AI Permission" to re-enable AI or trigger permission request
 - **Smart Automation** — All tools (convert, resize, matting) accept parameters from chat and execute automatically
   - When parameters are provided: Instant execution without UI prompts
   - When parameters are missing: Interactive UI prompts for user input
@@ -17,7 +24,6 @@ All notable changes to **Simple Image Tool** will be documented in this file.
   - `preview` (default): Always open preview panel for adjustment before saving
   - `execute`: Auto-execute when color is specified in chat
   - `ask`: Show QuickPick to choose between preview or execute each time
-- Intent parser for natural language understanding
 - File reference support via `#file:` syntax in chat
 - Follow-up suggestions for quick re-processing
 - Comprehensive documentation and quick reference guide

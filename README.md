@@ -15,10 +15,13 @@ Use natural language with `@image-tool` in GitHub Copilot Chat:
 ```
 
 **Features:**
+- 🧠 **AI-powered intent detection**: Uses GPT-5 mini to understand natural language variations
+  - Requires GitHub Copilot access permission
+  - Automatically falls back to pattern-based parsing if permission is denied or Copilot is unavailable
 - 🚀 **Smart automation**: Converts and resizes execute instantly when parameters are provided
 - 🎨 **Interactive matting**: Configurable behavior — preview, auto-execute, or ask each time
 - 📁 **Flexible file references**: Use filenames, paths, or drag & drop files into chat
-- 💬 **Natural commands**: "convert X to Y", "resize X to WxH", "remove [color] background"
+- 💬 **Natural commands**: Understands synonyms and flexible phrasing
 
 [Learn more about the chat participant →](./docs/SKILL_USAGE.md)
 
@@ -58,13 +61,17 @@ Configure behavior via `simple-image-tool.matting.autoExecute` setting:
 
 - [uv](https://docs.astral.sh/uv/) — a fast Python package manager.
   Python dependencies (Pillow, numpy) are installed automatically on first use.
+- **GitHub Copilot** (optional) — Enables AI-powered natural language understanding in chat participant. Extension works without Copilot using pattern-based intent parsing.
 
 ## Extension Settings
 
 | Setting | Default | Description |
 |---|---|---|
 | `simple-image-tool.uvPath` | `uv` | Path to the `uv` executable |
+| `simple-image-tool.enableAI` | `true` | Enable AI-powered intent detection using GitHub Copilot (requires permission). Disable to always use pattern-based parsing. |
 | `simple-image-tool.matting.autoExecute` | `preview` | Background removal behavior when using chat participant: `preview` (always show preview panel), `execute` (auto-execute when color specified), or `ask` (prompt each time) |
+
+**Reset AI Permission:** Run command "Simple Image Tool: Reset AI Permission" from Command Palette (Ctrl+Shift+P / Cmd+Shift+P) to re-enable AI or trigger a new permission request.
 
 ## License
 

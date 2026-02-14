@@ -5,9 +5,141 @@ import { ParseResult, ConvertOperation, ResizeOperation, MattingOperation } from
 const IMAGE_EXTENSIONS = /\.(jpg|jpeg|png|webp|svg|bmp|tiff|gif)$/i;
 
 /**
- * Parse user intent from natural language prompt
+ * Parse user intent from natural language prompt using AI
  */
-export function parseIntent(prompt: string, workspaceRoot?: string): ParseResult {
+export async function parseIntentWithAI(prompt: string, workspaceRoot?: string): Promise<ParseResult> {
+    try {
+        // Check if AI is enabled in settings
+        const config = vscode.workspace.getConfiguration('simple-image-tool');
+        const enableAI = config.get<boolean>('enableAI', true);
+
+        if (!enableAI) {
+            // AI disabled, use regex fallback
+            return parseIntentWithRegex(prompt, workspaceRoot);
+        }
+
+        // Try to use Language Model API for intelligent intent detection
+        const models = await vscode.lm.selectChatModels({ family: 'gpt-5-mini' });
+        if (models.length === 0) {
+            // Fallback to regex-based parsing
+            return parseIntentWithRegex(prompt, workspaceRoot);
+        }
+
+        const model = models[0];
+        const systemPrompt = `You are an image processing assistant. Analyze user requests and determine the operation type and parameters.
+
+Available operations:
+1. **convert** - Convert image format (e.g., "convert logo.png to webp", "to png")
+   - targetFormat: jpg, jpeg, png, webp, svg, bmp, tiff, gif (optional if user doesn't specify)
+   - fileName: file name mentioned (optional if from reference)
+
+2. **resize** - Resize image dimensions (e.g., "resize icon.png to 512x512", "resize to 800x")
+   - dimensions: WxH, Wx, or xH format (optional if user doesn't specify)
+   - fileName: file name mentioned (optional if from reference)
+
+3. **matting** - Remove background color (e.g., "remove white background from photo.jpg", "remove background")
+   - color: white, black, green, blue, red (optional)
+   - fileName: file name mentioned (optional if from reference)
+
+Respond ONLY with valid JSON in this format:
+{
+  "operation": "convert" | "resize" | "matting",
+  "targetFormat": "png" (optional, only for convert),
+  "dimensions": "512x512" (optional, only for resize),
+  "color": "white" (optional, only for matting),
+  "fileName": "example.png" (optional)
+}
+
+If the request is ambiguous or not an image operation, respond with:
+{ "error": "description of the issue" }`;
+
+        const messages = [
+            vscode.LanguageModelChatMessage.User(systemPrompt),
+            vscode.LanguageModelChatMessage.User(prompt)
+        ];
+
+        const response = await model.sendRequest(messages, {}, new vscode.CancellationTokenSource().token);
+
+        let aiResponse = '';
+        for await (const chunk of response.text) {
+            aiResponse += chunk;
+        }
+
+        // Parse AI response
+        const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) {
+            // Fallback to regex if AI response is invalid
+            return parseIntentWithRegex(prompt, workspaceRoot);
+        }
+
+        const parsed = JSON.parse(jsonMatch[0]);
+
+        if (parsed.error) {
+            return {
+                success: false,
+                error: parsed.error
+            };
+        }
+
+        // Convert AI response to ParseResult
+        const fileName = parsed.fileName;
+        const files = fileName ? resolveFiles(fileName, workspaceRoot) : [];
+
+        switch (parsed.operation) {
+            case 'convert': {
+                const operation: ConvertOperation = {
+                    type: 'convert',
+                    files,
+                    targetFormat: parsed.targetFormat?.toLowerCase()
+                };
+                return { success: true, operation };
+            }
+
+            case 'resize': {
+                const operation: ResizeOperation = {
+                    type: 'resize',
+                    files,
+                    dimensions: parsed.dimensions?.toLowerCase()
+                };
+                return { success: true, operation };
+            }
+
+            case 'matting': {
+                const colorMap: Record<string, string> = {
+                    'white': '#FFFFFF',
+                    'black': '#000000',
+                    'green': '#00FF00',
+                    'blue': '#0000FF',
+                    'red': '#FF0000'
+                };
+
+                const colorName = parsed.color?.toLowerCase();
+                const operation: MattingOperation = {
+                    type: 'matting',
+                    files,
+                    colorToRemove: colorName ? colorMap[colorName] : undefined
+                };
+                return { success: true, operation };
+            }
+
+            default:
+                return {
+                    success: false,
+                    error: 'Could not understand the operation. Try: "convert X to Y", "resize X to WxH", or "remove background from X"'
+                };
+        }
+
+    } catch (error) {
+        console.error('AI intent parsing failed:', error);
+        // Fallback to regex-based parsing
+        return parseIntentWithRegex(prompt, workspaceRoot);
+    }
+}
+
+/**
+ * Parse user intent from natural language prompt using regex patterns (fallback)
+ */
+export function parseIntentWithRegex(prompt: string, workspaceRoot?: string): ParseResult {
     const lower = prompt.toLowerCase().trim();
 
     // Convert operation
@@ -35,6 +167,16 @@ export function parseIntent(prompt: string, workspaceRoot?: string): ParseResult
         success: false,
         error: 'Could not understand the operation. Try: "convert X to Y", "resize X to WxH", or "remove background from X"'
     };
+}
+
+/**
+ * Parse user intent - tries AI first, falls back to regex
+ * @deprecated Use parseIntentWithAI directly for async support
+ */
+export function parseIntent(prompt: string, workspaceRoot?: string): ParseResult {
+    // This is a synchronous wrapper for backward compatibility
+    // New code should use parseIntentWithAI instead
+    return parseIntentWithRegex(prompt, workspaceRoot);
 }
 
 function parseConvertIntent(prompt: string, workspaceRoot?: string): ParseResult {
