@@ -73,6 +73,12 @@ Configure behavior via `simple-image-tool.matting.autoExecute` setting:
 
 **Reset AI Permission:** Run command "Simple Image Tool: Reset AI Permission" from Command Palette (Ctrl+Shift+P / Cmd+Shift+P) to re-enable AI or trigger a new permission request.
 
+## Agent Skill
+
+This extension's image processing scripts are also available as a standalone [Agent Skill](https://agentskills.io) — an open format that lets AI coding agents (Claude Code, Cursor, Gemini CLI, etc.) convert, resize, and remove backgrounds from images without VS Code.
+
+**Repository:** [FWcloud916/skill-simple-image-tool](https://github.com/FWcloud916/skill-simple-image-tool)
+
 ## License
 
 [MIT](LICENSE)
