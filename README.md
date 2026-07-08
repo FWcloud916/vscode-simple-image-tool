@@ -79,6 +79,19 @@ This extension's image processing scripts are also available as a standalone [Ag
 
 **Repository:** [FWcloud916/skill-simple-image-tool](https://github.com/FWcloud916/skill-simple-image-tool)
 
+## Documentation
+
+| Doc | What it covers |
+|---|---|
+| [docs/project-overview.md](docs/project-overview.md) | Architecture, directory map, data flow, integrations, build/release |
+| [docs/domain-models.md](docs/domain-models.md) | Operation type definitions, intent-parsing pipeline, Python script contracts |
+| [docs/SKILL_USAGE.md](docs/SKILL_USAGE.md) | Chat participant usage guide |
+| [docs/QUICK_REFERENCE.md](docs/QUICK_REFERENCE.md) | Command syntax reference |
+
+## Contributing / Agents
+
+See [AGENTS.md](AGENTS.md) for architecture orientation, build commands, and hard constraints before making changes.
+
 ## License
 
 [MIT](LICENSE)
